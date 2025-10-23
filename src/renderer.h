@@ -28,6 +28,9 @@ public:
     // Check if window should close
     bool shouldClose() const;
     
+    // Toggle fullscreen
+    void toggleFullscreen();
+    
 private:
     void renderTile(int x, int y, const Tile& tile);
     void renderAgent(const Agent& agent);

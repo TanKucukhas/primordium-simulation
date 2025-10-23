@@ -32,7 +32,7 @@ public:
         ecs = std::make_unique<ECS>();
         dsl_vm = std::make_unique<DSLVM>();
         rules = std::make_unique<Rules>(*dsl_vm);
-        renderer = std::make_unique<Renderer>(1280, 720);
+        renderer = std::make_unique<Renderer>(1024, 1024);
         save_system = std::make_unique<SaveSystem>();
         
         // Load initial rules

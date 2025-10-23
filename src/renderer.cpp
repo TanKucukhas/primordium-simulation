@@ -3,7 +3,12 @@
 #include <algorithm>
 
 Renderer::Renderer(int width, int height) 
-    : window_width(width), window_height(height), tile_size(8) {
+    : window_width(width), window_height(height) {
+    
+    // Calculate tile size to fit world in window
+    tile_size = std::min(width / 128, height / 128);
+    if (tile_size < 4) tile_size = 4; // Minimum tile size
+    if (tile_size > 16) tile_size = 16; // Maximum tile size
     
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         std::cerr << "SDL could not initialize: " << SDL_GetError() << std::endl;
@@ -40,8 +45,12 @@ void Renderer::clear() {
 }
 
 void Renderer::renderWorld(const World& world) {
-    for (int y = 0; y < world.getHeight(); ++y) {
-        for (int x = 0; x < world.getWidth(); ++x) {
+    // Only render the visible area
+    int max_x = std::min(world.getWidth(), 128);
+    int max_y = std::min(world.getHeight(), 128);
+    
+    for (int y = 0; y < max_y; ++y) {
+        for (int x = 0; x < max_x; ++x) {
             const auto& tile = world.getTile(x, y);
             renderTile(x, y, tile);
         }
@@ -66,12 +75,27 @@ bool Renderer::handleEvents() {
             should_close = true;
             return false;
         }
+        else if (event.type == SDL_KEYDOWN) {
+            if (event.key.keysym.sym == SDLK_f || event.key.keysym.sym == SDLK_F11) {
+                toggleFullscreen();
+            }
+            else if (event.key.keysym.sym == SDLK_ESCAPE) {
+                should_close = true;
+                return false;
+            }
+        }
     }
     return true;
 }
 
 bool Renderer::shouldClose() const {
     return should_close;
+}
+
+void Renderer::toggleFullscreen() {
+    static bool is_fullscreen = false;
+    is_fullscreen = !is_fullscreen;
+    SDL_SetWindowFullscreen(window, is_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
 void Renderer::renderTile(int x, int y, const Tile& tile) {
