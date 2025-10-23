@@ -21,7 +21,7 @@ private:
     bool running = true;
     int tick_count = 0;
     const int TARGET_FPS = 60;
-    const int TICKS_PER_SECOND = 10; // Simulation speed
+    const int TICKS_PER_SECOND = 2; // Much slower simulation
     
 public:
     Primordium() {
@@ -62,7 +62,7 @@ public:
             ecs->addComponent<Agent>(agent, agent_data);
         }
         
-        std::cout << "[TIMESTAMP] Seeded 50 initial organisms" << std::endl;
+        std::cout << "[TIMESTAMP] Seeded 10 initial organisms" << std::endl;
     }
     
     void run() {
