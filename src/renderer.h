@@ -10,9 +10,12 @@ private:
     SDL_Window* window;
     SDL_Renderer* sdl_renderer;
     int window_width, window_height;
-    int tile_size;
     bool should_close = false;
     float speed_multiplier = 1.0f;
+    
+    // Mouse interaction
+    bool mouse_clicked = false;
+    int mouse_click_x = 0, mouse_click_y = 0;
     
 public:
     Renderer(int width, int height);
@@ -38,6 +41,14 @@ public:
     
     // HUD rendering
     void renderHUD(int tick_count, int agent_count, float avg_energy);
+    
+    // Mouse interaction
+    void handleMouseClick(int x, int y);
+    bool hasMouseClick() const;
+    std::pair<int, int> getMouseClick();
+    
+    // Public access to tile size
+    int tile_size;
     
 private:
     void renderTile(int x, int y, const Tile& tile);

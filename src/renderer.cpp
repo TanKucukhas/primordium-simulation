@@ -103,6 +103,13 @@ bool Renderer::handleEvents() {
                 setSpeedMultiplier(0.5f);
             }
         }
+        else if (event.type == SDL_MOUSEBUTTONDOWN) {
+            if (event.button.button == SDL_BUTTON_LEFT) {
+                mouse_clicked = true;
+                mouse_click_x = event.button.x;
+                mouse_click_y = event.button.y;
+            }
+        }
     }
     return true;
 }
@@ -280,4 +287,22 @@ void Renderer::renderHUD(int tick_count, int agent_count, float avg_energy) {
     SDL_SetRenderDrawColor(sdl_renderer, 200, 0, 0, 255);
     SDL_Rect tick_label = {50, 80, 4, 4};
     SDL_RenderFillRect(sdl_renderer, &tick_label);
+}
+
+void Renderer::handleMouseClick(int x, int y) {
+    mouse_clicked = true;
+    mouse_click_x = x;
+    mouse_click_y = y;
+}
+
+bool Renderer::hasMouseClick() const {
+    return mouse_clicked;
+}
+
+std::pair<int, int> Renderer::getMouseClick() {
+    if (mouse_clicked) {
+        mouse_clicked = false; // Reset after getting
+        return {mouse_click_x, mouse_click_y};
+    }
+    return {-1, -1};
 }

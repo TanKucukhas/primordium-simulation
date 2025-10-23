@@ -8,6 +8,7 @@
 #include "dsl_vm.h"
 #include "rules.h"
 #include "save_system.h"
+// #include "audio_system.h" // Temporarily disabled
 
 class Primordium {
 private:
@@ -17,6 +18,7 @@ private:
     std::unique_ptr<DSLVM> dsl_vm;
     std::unique_ptr<Rules> rules;
     std::unique_ptr<SaveSystem> save_system;
+    // std::unique_ptr<AudioSystem> audio_system; // Temporarily disabled
     
     bool running = true;
     int tick_count = 0;
@@ -34,6 +36,10 @@ public:
         rules = std::make_unique<Rules>(*dsl_vm);
         renderer = std::make_unique<Renderer>(1024, 1024);
         save_system = std::make_unique<SaveSystem>();
+        // audio_system = std::make_unique<AudioSystem>();
+        
+        // Initialize audio
+        // audio_system->initialize();
         
         // Load initial rules
         rules->loadFromFile("data/rules.prm");
@@ -107,6 +113,55 @@ public:
         if (renderer->shouldClose()) {
             running = false;
         }
+        
+        // Handle mouse clicks
+        if (renderer->hasMouseClick()) {
+            auto [x, y] = renderer->getMouseClick();
+            handleMouseClick(x, y);
+        }
+    }
+    
+    void handleMouseClick(int x, int y) {
+        // Convert screen coordinates to world coordinates
+        int world_x = x / renderer->tile_size;
+        int world_y = y / renderer->tile_size;
+        
+        // Check if click is within world bounds
+        if (world_x >= 0 && world_x < world->getWidth() && 
+            world_y >= 0 && world_y < world->getHeight()) {
+            
+            // Play click sound
+            // audio_system->playClick();
+            
+            // Add nutrients at clicked location
+            auto& tile = world->getTile(world_x, world_y);
+            tile.nutrient_density = std::min(1.0f, tile.nutrient_density + 0.3f);
+            
+            // Create a small explosion effect
+            createExplosionEffect(world_x, world_y);
+            
+            std::cout << "[TIMESTAMP] Clicked at (" << world_x << ", " << world_y 
+                      << ") - Added nutrients" << std::endl;
+        }
+    }
+    
+    void createExplosionEffect(int center_x, int center_y) {
+        // Create temporary visual effect
+        int radius = 3;
+        for (int dy = -radius; dy <= radius; ++dy) {
+            for (int dx = -radius; dx <= radius; ++dx) {
+                int x = center_x + dx;
+                int y = center_y + dy;
+                
+                if (x >= 0 && x < world->getWidth() && y >= 0 && y < world->getHeight()) {
+                    float distance = sqrt(dx*dx + dy*dy);
+                    if (distance <= radius) {
+                        auto& tile = world->getTile(x, y);
+                        tile.nutrient_density = std::min(1.0f, tile.nutrient_density + 0.1f);
+                    }
+                }
+            }
+        }
     }
     
     void updateSimulation() {
@@ -149,6 +204,7 @@ public:
             // Check for reproduction (very restrictive)
             if (agent->energy > 0.95f && agent->age > 500) {
                 reproduce(*agent);
+                // audio_system->playReproduction(); // Play reproduction sound
             }
             
             // Random movement
@@ -167,6 +223,7 @@ public:
             // Remove dead agents
             if (agent->energy <= 0) {
                 ecs->removeEntity(agent->entity_id);
+                // audio_system->playDeath(); // Play death sound
             }
         }
     }
@@ -182,11 +239,17 @@ public:
         
         // Mutate genome
         float mutation_rate = parent.genome[2];
+        bool mutated = false;
         for (int i = 0; i < 5; ++i) {
             if (rand() % 100 < mutation_rate * 100) {
                 child_agent.genome[i] += (rand() % 200 - 100) / 1000.0f;
                 child_agent.genome[i] = std::max(0.0f, std::min(1.0f, child_agent.genome[i]));
+                mutated = true;
             }
+        }
+        
+        if (mutated) {
+            // audio_system->playMutation(); // Play mutation sound
         }
         
         ecs->addComponent<Agent>(child, child_agent);
