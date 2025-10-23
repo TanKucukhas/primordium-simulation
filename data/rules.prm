@@ -1,0 +1,11 @@
+# Primordium Rules File
+# Basic rules for the digital life simulation
+
+# Nutrient regeneration rule
+rule nutrient_regen(tile) = clamp(0.01 + rain(tile)*0.2 - temp(tile)*0.01, 0, 1);
+
+# Reproduction rule
+rule reproduction(agent) = energy(agent) > 0.8 && age(agent) > 20;
+
+# Metabolism rule
+rule metabolism(agent) = -metabolism_rate(agent)*0.01 + photosynthesis(agent)*light_exposure*0.02 + nutrient_density*0.05;

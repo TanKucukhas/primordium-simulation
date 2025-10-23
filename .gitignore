@@ -1,0 +1,30 @@
+# Build directories
+build/
+cmake-build-*/
+
+# Executables
+primordium
+*.exe
+
+# Save files
+saves/
+*.json
+
+# IDE files
+.vscode/
+.idea/
+*.vcxproj
+*.sln
+
+# macOS
+.DS_Store
+*.dSYM/
+
+# Linux
+*.o
+*.so
+*.a
+
+# Temporary files
+*.tmp
+*.log
