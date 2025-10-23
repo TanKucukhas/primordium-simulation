@@ -30,15 +30,42 @@
 
 ## 🎮 Simülasyon Kontrolleri
 
-- **Pencere Kapatma**: SDL2 penceresindeki X butonuna basın
+### 🖥️ Pencere Kontrolleri
+- **F** veya **F11**: Tam ekran modu
+- **ESC**: Simülasyonu kapat
+- **X butonu**: Pencereyi kapat
+
+### ⚡ Hız Kontrolleri
+- **+** veya **=**: Hızı artır (1.5x)
+- **-**: Hızı azalt (÷1.5)
+- **1**: Normal hız (1x)
+- **2**: 2x hız
+- **5**: 5x hız
+- **0**: Yavaş hız (0.5x)
+
+### 🛠️ Sistem Kontrolleri
 - **Simülasyon Durdurma**: `./primordium.sh stop`
 - **Log İzleme**: `./primordium.sh logs`
 
 ## 📊 Görsel Özellikler
 
+### 🌍 Simülasyon Alanı
 - **Mavi Alanlar**: Su/besin açısından zengin bölgeler
 - **Yeşil/Kırmızı Noktalar**: Dijital organizmalar
 - **Renk Kodlaması**: Organizmaların genom özelliklerine göre
+
+### 📈 HUD (Heads-Up Display)
+Sol üst köşede renkli çubuklar ile istatistikler:
+- **Yeşil Çubuk**: Hız çarpanı (uzunluk = hız)
+- **Mavi Çubuk**: Agent sayısı (uzunluk = popülasyon)
+- **Sarı Çubuk**: Ortalama enerji (uzunluk = enerji seviyesi)
+- **Kırmızı Çubuk**: Simülasyon ilerlemesi (her 1000 tick'te sıfırlanır)
+
+**Renkli Etiketler:**
+- 🟢 Yeşil kare: Hız göstergesi
+- 🔵 Mavi kare: Agent sayısı
+- 🟡 Sarı kare: Enerji seviyesi
+- 🔴 Kırmızı kare: Tick ilerlemesi
 
 ## 🔧 Sorun Giderme
 

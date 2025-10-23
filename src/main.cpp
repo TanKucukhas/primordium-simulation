@@ -77,9 +77,12 @@ public:
             // Handle input
             handleInput();
             
-            // Update simulation
+            // Update simulation with speed multiplier
             auto tick_duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_tick);
-            if (tick_duration.count() >= 1000 / TICKS_PER_SECOND) {
+            float speed_multiplier = renderer->getSpeedMultiplier();
+            int target_interval = 1000 / (TICKS_PER_SECOND * speed_multiplier);
+            
+            if (tick_duration.count() >= target_interval) {
                 updateSimulation();
                 last_tick = now;
             }
@@ -212,6 +215,12 @@ public:
         renderer->clear();
         renderer->renderWorld(*world);
         renderer->renderAgents(*ecs);
+        
+        // Render HUD with current stats
+        auto agents = ecs->getAllComponents<Agent>();
+        float avg_energy = calculateAverageEnergy();
+        renderer->renderHUD(tick_count, agents.size(), avg_energy);
+        
         renderer->present();
     }
     

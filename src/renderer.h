@@ -12,6 +12,7 @@ private:
     int window_width, window_height;
     int tile_size;
     bool should_close = false;
+    float speed_multiplier = 1.0f;
     
 public:
     Renderer(int width, int height);
@@ -30,6 +31,13 @@ public:
     
     // Toggle fullscreen
     void toggleFullscreen();
+    
+    // Speed control
+    void setSpeedMultiplier(float multiplier);
+    float getSpeedMultiplier() const;
+    
+    // HUD rendering
+    void renderHUD(int tick_count, int agent_count, float avg_energy);
     
 private:
     void renderTile(int x, int y, const Tile& tile);
