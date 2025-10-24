@@ -8,7 +8,8 @@
 #include "dsl_vm.h"
 #include "rules.h"
 #include "save_system.h"
-// #include "audio_system.h" // Temporarily disabled
+#include "audio_system.h"
+#include "ai_controller.h"
 
 class Primordium {
 private:
@@ -18,7 +19,21 @@ private:
     std::unique_ptr<DSLVM> dsl_vm;
     std::unique_ptr<Rules> rules;
     std::unique_ptr<SaveSystem> save_system;
-    // std::unique_ptr<AudioSystem> audio_system; // Temporarily disabled
+    std::unique_ptr<AudioSystem> audio_system;
+    std::unique_ptr<AIController> ai_controller;
+    
+    // AI HUD data
+    std::string last_ai_action = "No action yet";
+    int ai_phase_progress = 0;
+    
+    // Phase system - The First Pond
+    int current_phase = 1; // 1: Soup, 2: Competition, 3: Early Ecology
+    int phase_transition_tick = 1000; // When to transition to Phase 2
+    int phase3_transition_tick = 2000; // When to transition to Phase 3
+    bool creature_formed = false;
+    bool competition_emerged = false;
+    int creature_formation_threshold = 5; // Minimum agents to form creature
+    int competition_threshold = 20; // Minimum agents for competition
     
     bool running = true;
     int tick_count = 0;
@@ -29,17 +44,25 @@ public:
     Primordium() {
         std::cout << "[TIMESTAMP] Initializing Primordium..." << std::endl;
         
-        // Initialize core systems
-        world = std::make_unique<World>(128, 128);
+        // Initialize core systems - The First Pond (512x512)
+        world = std::make_unique<World>(512, 512);
         ecs = std::make_unique<ECS>();
         dsl_vm = std::make_unique<DSLVM>();
         rules = std::make_unique<Rules>(*dsl_vm);
         renderer = std::make_unique<Renderer>(1024, 1024);
         save_system = std::make_unique<SaveSystem>();
-        // audio_system = std::make_unique<AudioSystem>();
+        audio_system = std::make_unique<AudioSystem>();
         
         // Initialize audio
-        // audio_system->initialize();
+        audio_system->initialize();
+        
+        // Initialize AI controller
+        ai_controller = std::make_unique<AIController>();
+        ai_controller->initialize("llama3.2:1b");
+        ai_controller->setActionCallback([this](const AIAction& action) {
+            executeAIAction(action);
+        });
+        ai_controller->start();
         
         // Load initial rules
         rules->loadFromFile("data/rules.prm");
@@ -118,6 +141,13 @@ public:
         if (renderer->hasMouseClick()) {
             auto [x, y] = renderer->getMouseClick();
             handleMouseClick(x, y);
+            if (audio_system) audio_system->playClick();
+        }
+        
+        // Handle mouse drag
+        if (renderer->hasMouseDrag()) {
+            auto [x, y] = renderer->getMouseDrag();
+            handleMouseClick(x, y);
         }
     }
     
@@ -126,12 +156,18 @@ public:
         int world_x = x / renderer->tile_size;
         int world_y = y / renderer->tile_size;
         
+        // Debug output for coordinate conversion
+        std::cout << "[DEBUG] Screen click: (" << x << ", " << y 
+                  << ") -> World: (" << world_x << ", " << world_y 
+                  << ") [tile_size: " << renderer->tile_size 
+                  << ", world_size: " << world->getWidth() << "x" << world->getHeight() << "]" << std::endl;
+        
         // Check if click is within world bounds
         if (world_x >= 0 && world_x < world->getWidth() && 
             world_y >= 0 && world_y < world->getHeight()) {
             
             // Play click sound
-            // audio_system->playClick();
+            if (audio_system) audio_system->playClick();
             
             // Add nutrients at clicked location
             auto& tile = world->getTile(world_x, world_y);
@@ -164,6 +200,148 @@ public:
         }
     }
     
+    void executeAIAction(const AIAction& action) {
+        std::cout << "[TIMESTAMP] AI Action: " << action.description << std::endl;
+        
+        // Update AI HUD data
+        last_ai_action = action.description;
+        
+        switch (action.type) {
+            case AIAction::ADJUST_TEMPERATURE:
+                // Adjust world temperature
+                for (int y = 0; y < world->getHeight(); ++y) {
+                    for (int x = 0; x < world->getWidth(); ++x) {
+                        auto& tile = world->getTile(x, y);
+                        tile.temperature = std::max(0.0f, std::min(100.0f, tile.temperature + action.intensity * 5.0f));
+                    }
+                }
+                break;
+                
+            case AIAction::ADJUST_NUTRIENTS:
+                // Add nutrients at target location
+                if (action.target_x >= 0 && action.target_x < world->getWidth() && 
+                    action.target_y >= 0 && action.target_y < world->getHeight()) {
+                    auto& tile = world->getTile(action.target_x, action.target_y);
+                    tile.nutrient_density = std::min(1.0f, tile.nutrient_density + action.intensity);
+                }
+                break;
+                
+            case AIAction::CREATE_AGENT:
+                // Create new agent at target location
+                if (action.target_x >= 0 && action.target_x < world->getWidth() && 
+                    action.target_y >= 0 && action.target_y < world->getHeight()) {
+                    createAIAgent(action.target_x, action.target_y);
+                }
+                break;
+                
+            case AIAction::REMOVE_AGENT:
+                // Remove random agent if population is too high
+                if (action.intensity > 0.5f) {
+                    auto agents = ecs->getAllComponents<Agent>();
+                    if (!agents.empty()) {
+                        int random_index = rand() % agents.size();
+                        ecs->removeEntity(agents[random_index]->entity_id);
+                    }
+                }
+                break;
+                
+            case AIAction::MODIFY_AGENT_GENOME:
+                // Modify random agent's genome
+                if (action.intensity > 0.0f) {
+                    auto agents = ecs->getAllComponents<Agent>();
+                    if (!agents.empty()) {
+                        int random_index = rand() % agents.size();
+                        auto& agent = agents[random_index];
+                        for (int i = 0; i < 5; ++i) {
+                            agent->genome[i] += (rand() % 200 - 100) / 1000.0f * action.intensity;
+                            agent->genome[i] = std::max(0.0f, std::min(1.0f, agent->genome[i]));
+                        }
+                    }
+                }
+                break;
+                
+            case AIAction::ADJUST_MUTATION_RATE:
+                // This would affect the mutation rate in the rules
+                // For now, just log it
+                std::cout << "[TIMESTAMP] AI adjusted mutation rate by: " << action.intensity << std::endl;
+                break;
+                
+            case AIAction::CHANGE_PHASE:
+                // Change to next phase
+                std::cout << "[TIMESTAMP] AI requested phase change" << std::endl;
+                break;
+        }
+    }
+    
+    void createAIAgent(int x, int y) {
+        auto entity = ecs->createEntity();
+        Agent agent;
+        agent.entity_id = entity;
+        agent.energy = 0.5f;
+        agent.age = 0;
+        agent.x = x;
+        agent.y = y;
+        
+        // Random genome
+        for (int i = 0; i < 5; ++i) {
+            agent.genome[i] = (rand() % 1000) / 1000.0f;
+        }
+        
+        ecs->addComponent<Agent>(entity, agent);
+    }
+    
+    void sendObservationToAI() {
+        if (!ai_controller) return;
+        
+        AIObservation obs;
+        obs.tick_count = tick_count;
+        
+        auto agents = ecs->getAllComponents<Agent>();
+        obs.agent_count = agents.size();
+        
+        if (!agents.empty()) {
+            float total_energy = 0.0f;
+            float total_age = 0.0f;
+            for (const auto& agent : agents) {
+                total_energy += agent->energy;
+                total_age += agent->age;
+            }
+            obs.avg_energy = total_energy / agents.size();
+            obs.avg_age = total_age / agents.size();
+        } else {
+            obs.avg_energy = 0.0f;
+            obs.avg_age = 0.0f;
+        }
+        
+        // Calculate world averages
+        float total_temp = 0.0f;
+        float total_nutrients = 0.0f;
+        int tile_count = world->getWidth() * world->getHeight();
+        
+        for (int y = 0; y < world->getHeight(); ++y) {
+            for (int x = 0; x < world->getWidth(); ++x) {
+                auto& tile = world->getTile(x, y);
+                total_temp += tile.temperature;
+                total_nutrients += tile.nutrient_density;
+            }
+        }
+        
+        obs.world_temperature = total_temp / tile_count;
+        obs.world_nutrient_density = total_nutrients / tile_count;
+        
+        // Collect agent genomes
+        obs.agent_genomes.clear();
+        for (const auto& agent : agents) {
+            for (int i = 0; i < 5; ++i) {
+                obs.agent_genomes.push_back(agent->genome[i]);
+            }
+        }
+        
+        obs.current_phase = ai_controller->getCurrentPhase();
+        
+        ai_controller->submitObservation(obs);
+    }
+    
     void updateSimulation() {
         tick_count++;
         
@@ -179,6 +357,81 @@ public:
         // Output telemetry every 100 ticks
         if (tick_count % 100 == 0) {
             outputTelemetry();
+        }
+        
+        // Update phase system
+        updatePhaseSystem();
+        
+        // Send observation to AI every 50 ticks
+        if (tick_count % 50 == 0) {
+            sendObservationToAI();
+        }
+        
+        // Update AI phase progress
+        ai_phase_progress = (tick_count % 1000) / 10; // 0-100% over 1000 ticks
+    }
+    
+    void updatePhaseSystem() {
+        auto agents = ecs->getAllComponents<Agent>();
+        
+        // Phase 1: The Soup - Check if creature has formed
+        if (!creature_formed && current_phase == 1) {
+            if (agents.size() >= creature_formation_threshold) {
+                // Check if agents are clustered (simple distance check)
+                bool clustered = true;
+                if (agents.size() > 1) {
+                    float avg_x = 0, avg_y = 0;
+                    for (const auto& agent : agents) {
+                        avg_x += agent->x;
+                        avg_y += agent->y;
+                    }
+                    avg_x /= agents.size();
+                    avg_y /= agents.size();
+                    
+                    float max_distance = 0;
+                    for (const auto& agent : agents) {
+                        float distance = sqrt((agent->x - avg_x) * (agent->x - avg_x) + 
+                                            (agent->y - avg_y) * (agent->y - avg_y));
+                        max_distance = std::max(max_distance, distance);
+                    }
+                    
+                    clustered = max_distance < 50.0f; // Within 50 tiles for pond
+                }
+                
+                if (clustered) {
+                    creature_formed = true;
+                    std::cout << "[TIMESTAMP] Life emerges in the soup! Transitioning to Phase 2..." << std::endl;
+                }
+            }
+        }
+        
+        // Phase 2: Competition Emerges - Check if competition has emerged
+        if (!competition_emerged && current_phase == 2) {
+            if (agents.size() >= competition_threshold) {
+                competition_emerged = true;
+                std::cout << "[TIMESTAMP] Competition emerges! Transitioning to Phase 3..." << std::endl;
+            }
+        }
+        
+        // Phase transitions
+        if (current_phase == 1 && (creature_formed || tick_count >= phase_transition_tick)) {
+            current_phase = 2;
+            std::cout << "[TIMESTAMP] Phase 2: Competition Emerges!" << std::endl;
+            last_ai_action = "Ecosystem competition begins";
+        }
+        else if (current_phase == 2 && (competition_emerged || tick_count >= phase3_transition_tick)) {
+            current_phase = 3;
+            std::cout << "[TIMESTAMP] Phase 3: Early Ecology!" << std::endl;
+            last_ai_action = "Complex ecological relationships form";
+        }
+        
+        // Update AI phase progress
+        if (current_phase == 1) {
+            ai_phase_progress = std::min(100, (tick_count * 100) / phase_transition_tick);
+        } else if (current_phase == 2) {
+            ai_phase_progress = std::min(100, ((tick_count - phase_transition_tick) * 100) / (phase3_transition_tick - phase_transition_tick));
+        } else {
+            ai_phase_progress = 100;
         }
     }
     
@@ -204,7 +457,7 @@ public:
             // Check for reproduction (very restrictive)
             if (agent->energy > 0.95f && agent->age > 500) {
                 reproduce(*agent);
-                // audio_system->playReproduction(); // Play reproduction sound
+                if (audio_system) audio_system->playReproduction(); // Play reproduction sound
             }
             
             // Random movement
@@ -223,7 +476,7 @@ public:
             // Remove dead agents
             if (agent->energy <= 0) {
                 ecs->removeEntity(agent->entity_id);
-                // audio_system->playDeath(); // Play death sound
+                if (audio_system) audio_system->playDeath(); // Play death sound
             }
         }
     }
@@ -249,7 +502,7 @@ public:
         }
         
         if (mutated) {
-            // audio_system->playMutation(); // Play mutation sound
+            if (audio_system) audio_system->playMutation(); // Play mutation sound
         }
         
         ecs->addComponent<Agent>(child, child_agent);
@@ -283,6 +536,30 @@ public:
         auto agents = ecs->getAllComponents<Agent>();
         float avg_energy = calculateAverageEnergy();
         renderer->renderHUD(tick_count, agents.size(), avg_energy);
+        
+        // Render AI HUD
+        std::string phase_desc = "The Soup";
+        if (current_phase == 2) {
+            phase_desc = "Competition";
+        } else if (current_phase == 3) {
+            phase_desc = "Early Ecology";
+        }
+        std::string phase_string = "Phase " + std::to_string(current_phase) + ": " + phase_desc;
+        float world_temp = 0.0f, world_nutrients = 0.0f;
+        
+        // Calculate world averages
+        int tile_count = world->getWidth() * world->getHeight();
+        for (int y = 0; y < world->getHeight(); ++y) {
+            for (int x = 0; x < world->getWidth(); ++x) {
+                auto& tile = world->getTile(x, y);
+                world_temp += tile.temperature;
+                world_nutrients += tile.nutrient_density;
+            }
+        }
+        world_temp /= tile_count;
+        world_nutrients /= tile_count;
+        
+        renderer->renderAIHUD(phase_string, last_ai_action, world_temp, world_nutrients, ai_phase_progress);
         
         renderer->present();
     }

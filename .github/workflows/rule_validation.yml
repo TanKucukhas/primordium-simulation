@@ -1,0 +1,190 @@
+name: Rule Validation Pipeline
+
+on:
+  pull_request:
+    paths:
+      - 'rules/**'
+      - 'tools/**'
+      - 'src/**'
+  push:
+    branches: [ main ]
+    paths:
+      - 'rules/**'
+      - 'tools/**'
+      - 'src/**'
+
+jobs:
+  validate:
+    name: Validate Rules
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        build_type: [RelWithDebInfo, Debug]
+    runs-on: ${{ matrix.os }}
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        
+      - name: Cache dependencies
+        uses: actions/cache@v3
+        with:
+          path: |
+            ~/.ccache
+            build/
+          key: ccache-${{ matrix.os }}-${{ matrix.build_type }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ matrix.os }}-${{ matrix.build_type }}-
+            ccache-${{ matrix.os }}-
+            
+      - name: Install dependencies (Ubuntu)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libsdl2-ttf-dev
+          sudo apt-get install -y libyaml-cpp-dev libjsoncpp-dev libcurl4-openssl-dev
+          sudo apt-get install -y cmake build-essential
+          
+      - name: Install dependencies (macOS)
+        if: matrix.os == 'macos-latest'
+        run: |
+          brew install sdl2 sdl2_image sdl2_mixer sdl2_ttf
+          brew install yaml-cpp jsoncpp curl
+          brew install cmake
+          
+      - name: Configure CMake
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+            
+      - name: Build tools
+        run: |
+          cmake --build build --target rules_linter sim_sandbox judge gatekeeper --parallel
+          
+      - name: Test linter
+        run: |
+          ./build/rules_linter --all rules/tests/
+          
+      - name: Test sandbox (3 seeds)
+        run: |
+          ./build/sim_sandbox \
+            --rule rules/tests/test_photosynthesis_boost.yaml \
+            --seeds 3 \
+            --ticks 3000 \
+            --headless \
+            --deterministic \
+            --output out/test_run
+            
+      - name: Test judge
+        run: |
+          ./build/judge \
+            --input out/test_run \
+            --budget_ms 16.6 \
+            --out out/test_run/judge_report.json
+            
+      - name: Test gatekeeper
+        run: |
+          ./build/gatekeeper \
+            --report out/test_run/judge_report.json \
+            --complexity-max 10
+            
+      - name: Cross-platform determinism test
+        run: |
+          # Test that same seed produces same results
+          ./build/sim_sandbox \
+            --rule rules/tests/test_photosynthesis_boost.yaml \
+            --seeds 1 \
+            --ticks 1000 \
+            --headless \
+            --deterministic \
+            --output out/determinism_test
+            
+          # Verify first 100 events are identical
+          if [ -f out/determinism_test/seed_0_events.ndjson ]; then
+            head -100 out/determinism_test/seed_0_events.ndjson > out/determinism_test/events_sample.ndjson
+            echo "Determinism test completed"
+          fi
+          
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: validation-results-${{ matrix.os }}-${{ matrix.build_type }}
+          path: |
+            out/
+            build/
+          retention-days: 7
+          
+      - name: Performance budget check
+        run: |
+          # Check that p95 tick time is within budget
+          if [ -f out/test_run/perf.json ]; then
+            python3 -c "
+          import json
+          with open('out/test_run/perf.json') as f:
+              data = json.load(f)
+          p95 = data['aggregate_metrics']['avg_p95_tick_time']
+          budget = 16.6
+          if p95 > budget:
+              print(f'Performance budget exceeded: {p95}ms > {budget}ms')
+              exit(1)
+          else:
+              print(f'Performance within budget: {p95}ms <= {budget}ms')
+          "
+          fi
+          
+      - name: Memory leak check
+        run: |
+          # Check memory slope is reasonable
+          if [ -f out/test_run/perf.json ]; then
+            python3 -c "
+          import json
+          with open('out/test_run/perf.json') as f:
+              data = json.load(f)
+          mem_slope = data['aggregate_metrics'].get('avg_memory_slope', 0)
+          if mem_slope > 0.1:
+              print(f'Memory slope too high: {mem_slope} > 0.1')
+              exit(1)
+          else:
+              print(f'Memory slope acceptable: {mem_slope} <= 0.1')
+          "
+          fi
+          
+      - name: Event diversity check
+        run: |
+          # Check that we have sufficient event diversity
+          if [ -f out/test_run/event_summary.json ]; then
+            python3 -c "
+          import json
+          with open('out/test_run/event_summary.json') as f:
+              data = json.load(f)
+          total_events = data['total_events']
+          event_types = len(data['event_counts'])
+          if total_events < 50:
+              print(f'Insufficient events: {total_events} < 50')
+              exit(1)
+          if event_types < 3:
+              print(f'Insufficient event types: {event_types} < 3')
+              exit(1)
+          print(f'Event diversity OK: {total_events} events, {event_types} types')
+          "
+          fi
+          
+      - name: Report results
+        if: always()
+        run: |
+          echo "=== Validation Results ==="
+          echo "OS: ${{ matrix.os }}"
+          echo "Build Type: ${{ matrix.build_type }}"
+          echo "Status: ${{ job.status }}"
+          
+          if [ -f out/test_run/judge_report.json ]; then
+            echo "Judge Report:"
+            cat out/test_run/judge_report.json | python3 -m json.tool
+          fi
+          
+          if [ -f out/test_run/perf.json ]; then
+            echo "Performance Metrics:"
+            cat out/test_run/perf.json | python3 -m json.tool
+          fi

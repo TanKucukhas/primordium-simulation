@@ -1,0 +1,22 @@
+version: "1.0"
+rule_id: "test_photosynthesis_boost"
+intent: "Increase photosynthesis efficiency by 10% for better energy production"
+scope: "global"
+lifetime:
+  start_tick: 0
+  end_tick: 864000
+affects:
+  - species_selector: "tag:photosynthetic"
+    modifiers:
+      photosynthesis_rate: "+0.1"
+      energy_efficiency: "+0.05"
+    caps:
+      photosynthesis_rate: "+0.2"
+      energy_efficiency: "+0.15"
+constraints:
+  perf_budget_ms_per_tick: 1.0
+  max_new_branches: 0
+  revert_on: ["crash", "pop_extinction>0.8@60s"]
+telemetry:
+  must_emit_events: ["BloomStart", "NutrientBoom"]
+explain: "Boosts photosynthetic organisms' energy production by 10%, with caps to prevent overpowering"

@@ -1,0 +1,4 @@
+tick,species,count,energy,avg_age
+0,cilius_minor,20,995.5,25
+0,grazer_beta,15,995.5,25
+0,predator_alpha,10,995.5,25

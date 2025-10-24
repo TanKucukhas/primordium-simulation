@@ -1,0 +1,29 @@
+version: "1.0"
+rule_id: "test_low_oxygen_adaptation"
+intent: "Boost anaerobic metabolism when O2 levels drop below 20%"
+scope: "biome:pond"
+lifetime:
+  start_tick: 0
+  end_tick: 864000
+when:
+  - signal: "chem_drop"
+    channel: "O2"
+    threshold: "< 20"
+    within_ms: 5000
+cooldowns:
+  when: 10000
+affects:
+  - species_selector: "tag:anaerobic"
+    modifiers:
+      metabolism_efficiency: "+0.15"
+      toxin_resistance: "+0.1"
+    caps:
+      metabolism_efficiency: "+0.25"
+      toxin_resistance: "+0.2"
+constraints:
+  perf_budget_ms_per_tick: 1.5
+  max_new_branches: 1
+  revert_on: ["crash", "pop_extinction>0.8@60s", "nan_detected"]
+telemetry:
+  must_emit_events: ["OxygenCrash", "RecoveryWindow", "ChemistryStress"]
+explain: "When oxygen drops below 20%, anaerobic organisms become more efficient and toxin-resistant"

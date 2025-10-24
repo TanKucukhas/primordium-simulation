@@ -1,0 +1,27 @@
+version: "1.0"
+rule_id: "test_event_spam"
+intent: "Trigger frequently without cooldown - should fail linter validation"
+scope: "global"
+lifetime:
+  start_tick: 0
+  end_tick: 864000
+when:
+  - signal: "nutrient_change"
+    threshold: "> 0"
+    within_ms: 100
+  - signal: "temp_rise"
+    threshold: "> 1C"
+    within_ms: 200
+# Missing cooldowns - linter should warn about potential event spam
+affects:
+  - species_selector: "tag:grazer"
+    modifiers:
+      foraging_speed: "+0.2"
+      energy_consumption: "-0.1"
+constraints:
+  perf_budget_ms_per_tick: 2.0
+  max_new_branches: 2
+  revert_on: ["crash", "pop_extinction>0.8@60s", "infinite_loop"]
+telemetry:
+  must_emit_events: ["NutrientBoom", "TemperatureShift", "BloomStart"]
+explain: "Intentionally missing cooldowns to test linter spam detection - should trigger warnings"

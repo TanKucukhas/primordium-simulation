@@ -1,0 +1,22 @@
+version: "1.0"
+rule_id: "test_max_aggression"
+intent: "Test cap enforcement on aggression modifier - should be clipped to +0.20"
+scope: "global"
+lifetime:
+  start_tick: 0
+  end_tick: 864000
+affects:
+  - species_selector: "tag:predator"
+    modifiers:
+      aggression: "+0.25"
+      hunting_efficiency: "+0.1"
+    caps:
+      aggression: "+0.20"
+      hunting_efficiency: "+0.15"
+constraints:
+  perf_budget_ms_per_tick: 1.0
+  max_new_branches: 0
+  revert_on: ["crash", "pop_extinction>0.8@60s"]
+telemetry:
+  must_emit_events: ["PredationSpike", "MassDieOff"]
+explain: "Stress test for cap enforcement - aggression modifier should be clipped from +0.25 to +0.20"
